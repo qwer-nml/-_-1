@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NEON STRIKE — Solo Protocol V3</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;600;700&display=swap');
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#070b14;color:#eaf7ff;font-family:'Noto Sans KR',sans-serif}
+#game{display:block;width:100vw;height:100vh;cursor:crosshair}
+#hud{position:fixed;inset:0;pointer-events:none}
+.top{position:absolute;top:18px;left:50%;transform:translateX(-50%);display:flex;gap:12px;align-items:center}
+.pill{background:rgba(8,18,32,.78);border:1px solid rgba(89,220,255,.28);padding:9px 15px;border-radius:8px;backdrop-filter:blur(8px);font:600 12px Orbitron;letter-spacing:1px}
+#round{color:#66e7ff}#score{color:#b7ff8a}
+.bottom{position:absolute;bottom:20px;left:22px;display:flex;gap:12px;align-items:end}
+.stat{background:rgba(8,18,32,.82);border:1px solid rgba(89,220,255,.25);padding:12px 16px;border-radius:9px;min-width:112px}
+.label{font:10px Orbitron;letter-spacing:1.5px;color:#83a8bd}.value{font:700 25px Orbitron;margin-top:3px}
+#health{color:#77f2b2}#ammo{color:#75dcff}
+#hint{position:absolute;bottom:24px;left:50%;transform:translateX(-50%);font-size:12px;color:#a8c5d5;text-shadow:0 2px 6px #000}
+#cross{position:absolute;left:50%;top:50%;width:22px;height:22px;transform:translate(-50%,-50%)}
+#cross:before,#cross:after{content:"";position:absolute;background:#d9fbff;box-shadow:0 0 7px #4beaff}
+#cross:before{width:2px;height:18px;left:10px;top:2px}#cross:after{height:2px;width:18px;left:2px;top:10px}
+#minimap{position:absolute;right:20px;top:20px;width:140px;height:140px;border:1px solid #55d8ef66;border-radius:8px;background:#081321cc}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#132b40dd,#050912f5);z-index:5}
+.panel{width:min(520px,92vw);padding:34px;border:1px solid #4edbf477;border-radius:18px;background:linear-gradient(145deg,#102238f2,#08111ff5);box-shadow:0 0 60px #19c8ee22;text-align:center}
+.logo{font:800 clamp(28px,6vw,48px) Orbitron;letter-spacing:3px;color:#dffaff;text-shadow:0 0 20px #38dfff66}
+.sub{font:12px Orbitron;letter-spacing:4px;color:#5ee5ff;margin:8px 0 22px}
+p{color:#b7cbd7;line-height:1.7;font-size:14px}
+button{pointer-events:auto;border:0;border-radius:8px;padding:14px 28px;background:linear-gradient(90deg,#24c5e8,#6cf0c0);color:#03111b;font:800 14px Orbitron;letter-spacing:1.5px;cursor:pointer;margin-top:14px}
+button:hover{filter:brightness(1.12);transform:translateY(-1px)}
+.small{font-size:11px;color:#7393a7;margin-top:18px}
+#toast{position:absolute;top:82px;left:50%;transform:translateX(-50%);color:#aef8ff;font:700 13px Orbitron;text-shadow:0 0 12px #00cfff;opacity:0;transition:opacity .2s}
+.settingBox{margin:20px auto 4px;padding:14px 16px;max-width:390px;text-align:left;border:1px solid #5adcf044;border-radius:10px;background:#07152299}
+.settingTop,.settingBottom{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:12px;color:#c6e5ee}
+.settingTop strong{font:700 13px Orbitron;color:#70eaff}
+.settingBox input{width:100%;margin:12px 0 5px;accent-color:#46ddeb;cursor:pointer}
+.settingBottom{font-size:10px;color:#83a6b6}
+#weaponName{color:#c6a4ff}
+#hitmarker{position:absolute;left:50%;top:50%;width:28px;height:28px;transform:translate(-50%,-50%);opacity:0;pointer-events:none}
+#hitmarker:before,#hitmarker:after{content:"";position:absolute;background:#fff;box-shadow:0 0 8px #fff}
+#hitmarker:before{width:2px;height:28px;left:13px;top:0;transform:rotate(45deg)}
+#hitmarker:after{width:2px;height:28px;left:13px;top:0;transform:rotate(-45deg)}
+#roundMessage{position:absolute;top:22%;left:50%;transform:translateX(-50%);font:700 20px Orbitron;color:#eafcff;text-shadow:0 0 18px #35dfff;opacity:0;pointer-events:none;text-align:center}
+@media(max-width:600px){#minimap{width:95px;height:95px}.bottom{left:10px;bottom:12px}.stat{min-width:85px;padding:8px 10px}.value{font-size:20px}#hint{bottom:15px;font-size:10px}.panel{padding:24px 18px}.top{top:8px;gap:5px}.pill{font-size:9px;padding:7px 8px}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div class="top"><div class="pill" id="round">ROUND 01</div><div class="pill" id="score">ELIMS 0</div><div class="pill" id="weaponName">PULSE SIDEARM</div></div>
+ <canvas id="minimap" width="140" height="140"></canvas>
+ <div id="cross"></div><div id="hitmarker"></div><div id="roundMessage"></div><div id="toast">TARGET CLEARED</div>
+ <div class="bottom">
+  <div class="stat"><div class="label">VITALITY</div><div class="value" id="health">100</div></div>
+  <div class="stat"><div class="label">ENERGY</div><div class="value" id="ammo">12 / 12</div></div>
+ </div>
+ <div id="hint">WASD 이동 · SHIFT 달리기 · 마우스 조준 · 클릭 발사 · 1~4 무기 · R 재장전 · ESC 일시정지</div>
+</div>
+<div id="overlay">
+ <div class="panel">
+  <div class="logo">NEON STRIKE</div><div class="sub">SOLO PROTOCOL · V3</div>
+  <p id="message">AI 훈련 드론을 상대하는 1인칭 아레나에 입장하세요.<br>라운드가 올라갈수록 적의 수와 반응 속도가 증가합니다.</p>
+  <div class="settingBox">
+   <div class="settingTop"><span>마우스 감도 · 저감도 기본값</span><strong id="sensitivityValue">0.0008</strong></div>
+   <input id="sensitivity" type="range" min="3" max="20" step="1" value="8" aria-label="마우스 감도">
+   <div class="settingBottom"><span>저감도</span><span>고감도</span></div>
+  </div>
+  <button id="start">START MISSION</button>
+  <div class="small">WASD 이동 · SHIFT 달리기 · 마우스 조준 · 1~4 무기 · R 재장전<br>브라우저 전용 · 싱글 플레이</div>
+ </div>
+</div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const mini=document.getElementById('minimap'),mctx=mini.getContext('2d');
+let W,H,playing=false,paused=false,last=0,keys={},pointer=false;
+function resize(){W=canvas.width=innerWidth;H=canvas.height=innerHeight}
+addEventListener('resize',resize);resize();
+const map=[
+"1111111111111111",
+"1000000000000001",
+"1000000000000001",
+"1000110001100001",
+"1000110001100001",
+"1000000000000001",
+"1000000000000001",
+"1000000000000001",
+"1000000000000001",
+"1000000000000001",
+"1000000000000001",
+"1000110001100001",
+"1000110001100001",
+"1000000000000001",
+"1000000000000001",
+"1111111111111111"
+];
+const MW=map[0].length,MH=map.length;
+const wall=(x,y)=>{let ix=Math.floor(x),iy=Math.floor(y);return iy<0||iy>=MH||ix<0||ix>=MW||map[iy][ix]==='1'};
+const canStand=(x,y)=>!wall(x-.14,y-.14)&&!wall(x+.14,y-.14)&&!wall(x-.14,y+.14)&&!wall(x+.14,y+.14);
+let player={x:2.5,y:2.5,a:0,hp:100,ammo:12,reload:0,fire:0};
+let bots=[],round=1,elims=0,depth=[],muzzle=0,damageFlash=0,weaponIndex=0;
+let sensitivity=.0008,recoil=0,moveTime=0,hitFlash=0,roundToast=0,roundPending=false;
+const weapons=[
+ {name:'PULSE SIDEARM',mag:12,rate:.24,reload:1.05,color:'#63eaff',shape:0,damage:1,spread:.105,burst:1,recoil:.035},
+ {name:'NOVA BURST',mag:24,rate:.36,reload:1.35,color:'#a9ffcf',shape:1,damage:.72,spread:.13,burst:3,recoil:.075},
+ {name:'ARC CANNON',mag:5,rate:.62,reload:1.5,color:'#ffcf72',shape:2,damage:3.2,spread:.17,burst:1,recoil:.15},
+ {name:'PHASE RIFLE',mag:28,rate:.095,reload:1.45,color:'#c6a4ff',shape:3,damage:1,spread:.045,burst:1,recoil:.025}
+];
+let weaponAmmo=weapons.map(w=>w.mag);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function spawn(){
+ bots=[];roundPending=false;
+ const count=Math.min(2+round,10);
+ for(let i=0;i<count;i++){
+  let x,y,tries=0;
+  do{x=2+Math.random()*12;y=2+Math.random()*12;tries++}
+  while((!canStand(x,y)||Math.hypot(x-player.x,y-player.y)<5)&&tries<250);
+  if(tries>=250)continue;
+  let kind=round>=2&&Math.random()<Math.min(.18+round*.025,.48)?'brute':
+           round>=2&&Math.random()<.42?'striker':'scout';
+  let base=2+Math.floor(round/3);
+  let stats=kind==='brute'?{hp:base+3,speed:.30,damage:11,scale:1.28,shot:2.25}:
+            kind==='striker'?{hp:base+1,speed:.56,damage:8,scale:1.05,shot:1.85}:
+            {hp:base,speed:.78,damage:5,scale:.88,shot:2.35};
+  bots.push({x,y,hp:stats.hp,maxHp:stats.hp,kind,
+   speed:stats.speed+Math.min(round*.012,.12),damage:stats.damage,scale:stats.scale,
+   shot:stats.shot+Math.random()*.7,phase:Math.random()*Math.PI*2,hit:0});
+ }
+}
+function start(){
+ if(playing&&paused){
+  paused=false;document.getElementById('overlay').style.display='none';
+  if(roundPending&&bots.length===0)spawn();
+  canvas.requestPointerLock?.();return;
+ }
+ document.getElementById('overlay').style.display='none';
+ playing=true;paused=false;round=1;elims=0;weaponIndex=0;roundPending=false;
+ weaponAmmo=weapons.map(w=>w.mag);
+ player={x:2.5,y:2.5,a:0,hp:100,ammo:weaponAmmo[0],reload:0,fire:0};
+ document.getElementById('round').textContent='ROUND 01';
+ document.getElementById('score').textContent='ELIMS 0';
+ spawn();updateWeaponLabel();canvas.requestPointerLock?.();
+}
+document.getElementById('start').onclick=start;
+function showOverlay(title,msg,btn){
+ document.querySelector('.logo').textContent=title;
+ document.getElementById('message').textContent=msg;
+ document.getElementById('start').textContent=btn;
+ document.getElementById('overlay').style.display='flex';
+}
+document.addEventListener('pointerlockchange',()=>{
+ pointer=document.pointerLockElement===canvas;
+ if(playing&&!pointer&&!paused){paused=true;showOverlay('MISSION PAUSED','마우스 포인터가 해제되었습니다. 계속하려면 RESUME을 누르세요.','RESUME')}
+});
+const sensInput=document.getElementById('sensitivity');
+function setSensitivity(value){
+ sensitivity=clamp(Number(value)/10000,.0003,.002);
+ document.getElementById('sensitivityValue').textContent=sensitivity.toFixed(4);
+ try{localStorage.setItem('neonStrikeSensitivity',String(value))}catch(e){}
+}
+try{const saved=localStorage.getItem('neonStrikeSensitivity');if(saved)sensInput.value=String(clamp(Number(saved),3,20))}catch(e){}
+setSensitivity(sensInput.value);
+sensInput.addEventListener('input',e=>setSensitivity(e.target.value));
+document.addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='Escape'&&playing&&!paused){
+  paused=true;document.exitPointerLock?.();
+  showOverlay('MISSION PAUSED','잠시 멈췄습니다. 계속하려면 RESUME을 누르세요.','RESUME');
+ }
+ if(e.code==='KeyR'&&playing&&!paused)reload();
+ if(playing&&!paused){
+  if(e.code==='Digit1')selectWeapon(0);
+  if(e.code==='Digit2')selectWeapon(1);
+  if(e.code==='Digit3')selectWeapon(2);
+  if(e.code==='Digit4')selectWeapon(3);
+ }
+});
+document.addEventListener('keyup',e=>keys[e.code]=false);
+function selectWeapon(i){
+ if(!playing||paused||weaponIndex===i)return;
+ weaponAmmo[weaponIndex]=player.ammo;weaponIndex=i;
+ player.ammo=weaponAmmo[i];player.reload=0;
+ toast(weapons[i].name);updateWeaponLabel();
+}
+function updateWeaponLabel(){
+ let el=document.getElementById('weaponName');if(el)el.textContent=weapons[weaponIndex].name;
+}
+document.addEventListener('mousemove',e=>{
+ if(playing&&!paused&&pointer)player.a+=e.movementX*sensitivity;
+});
+canvas.addEventListener('mousedown',e=>{if(e.button===0&&playing&&!paused&&pointer)shoot()});
+function reload(){
+ const wp=weapons[weaponIndex];
+ if(player.ammo<wp.mag&&player.reload<=0)player.reload=wp.reload;
+}
+function completeRound(){
+ if(roundPending)return;
+ roundPending=true;round++;
+ player.hp=Math.min(100,player.hp+25);
+ weaponAmmo=weapons.map(w=>w.mag);player.ammo=weaponAmmo[weaponIndex];
+ document.getElementById('round').textContent='ROUND '+String(round).padStart(2,'0');
+ toast('ROUND CLEAR  +25 VITALITY');roundToast=2;
+ setTimeout(()=>{if(playing&&!paused)spawn()},1150);
+}
+function registerHit(bot,damage){
+ bot.hp-=damage;bot.hit=.16;hitFlash=.09;
+ if(bot.hp<=0){
+  bots=bots.filter(x=>x!==bot);elims++;toast('TARGET ELIMINATED');
+  if(bots.length===0)completeRound();
+ }
+}
+function shoot(){
+ const wp=weapons[weaponIndex];
+ if(player.fire>0||player.reload>0)return;
+ if(player.ammo<=0){reload();return}
+ const shots=Math.min(wp.burst,player.ammo);
+ player.ammo-=shots;weaponAmmo[weaponIndex]=player.ammo;
+ player.fire=wp.rate;muzzle=.13;recoil=Math.min(.22,recoil+wp.recoil);
+ for(let s=0;s<shots;s++){
+  let best=null,bd=99;
+  const moving=keys.KeyW||keys.KeyA||keys.KeyS||keys.KeyD;
+  const spread=wp.spread+(moving?.025:0)+(Math.random()-.5)*.012;
+  for(let b of bots){
+   let dx=b.x-player.x,dy=b.y-player.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;
+   while(ang>Math.PI)ang-=Math.PI*2;while(ang<-Math.PI)ang+=Math.PI*2;
+   if(Math.abs(ang)<spread&&d<bd&&clearShot(player.x,player.y,b.x,b.y)){best=b;bd=d}
+  }
+  if(best)registerHit(best,wp.damage);
+ }
+}
+function clearShot(x,y,tx,ty){let d=Math.hypot(tx-x,ty-y),n=Math.ceil(d*12);for(let i=1;i<n;i++){let t=i/n;if(wall(x+(tx-x)*t,y+(ty-y)*t))return false}return true}
+function update(dt){
+ if(!playing||paused)return;
+ player.fire=Math.max(0,player.fire-dt);muzzle=Math.max(0,muzzle-dt);
+ damageFlash=Math.max(0,damageFlash-dt);recoil=Math.max(0,recoil-dt*.42);
+ hitFlash=Math.max(0,hitFlash-dt);roundToast=Math.max(0,roundToast-dt);
+ if(player.reload>0){
+  player.reload-=dt;
+  if(player.reload<=0){player.ammo=weapons[weaponIndex].mag;weaponAmmo[weaponIndex]=player.ammo}
+ }
+ let mx=0,my=0,fx=Math.cos(player.a),fy=Math.sin(player.a),rx=-fy,ry=fx;
+ if(keys.KeyW||keys.ArrowUp){mx+=fx;my+=fy}
+ if(keys.KeyS||keys.ArrowDown){mx-=fx;my-=fy}
+ if(keys.KeyA){mx-=rx;my-=ry}
+ if(keys.KeyD){mx+=rx;my+=ry}
+ const moving=Math.hypot(mx,my)>0;
+ if(moving){
+  const len=Math.hypot(mx,my);mx/=len;my/=len;
+  const sprint=keys.ShiftLeft||keys.ShiftRight;
+  const speed=(sprint?4.05:2.75)*dt;
+  const nx=player.x+mx*speed,ny=player.y+my*speed;
+  if(canStand(nx,player.y))player.x=nx;
+  if(canStand(player.x,ny))player.y=ny;
+  moveTime+=dt*(sprint?13:9);
+ }else moveTime*=.88;
+ for(let b of [...bots]){
+  let vx=player.x-b.x,vy=player.y-b.y,d=Math.hypot(vx,vy)||1;
+  const fx2=vx/d,fy2=vy/d,forward=d>3.6?1:.22;
+  const strafe=Math.sin(performance.now()*.0013+b.phase)*(d<6?.72:.18);
+  const mx2=(fx2*forward-fy2*strafe)*b.speed*dt;
+  const my2=(fy2*forward+fx2*strafe)*b.speed*dt;
+  if(d>1.65){
+   if(canStand(b.x+mx2,b.y))b.x+=mx2;
+   if(canStand(b.x,b.y+my2))b.y+=my2;
+  }
+  b.shot-=dt;
+  if(d<9&&b.shot<=0&&clearShot(b.x,b.y,player.x,player.y)){
+   b.shot=(b.kind==='brute'?2.2:b.kind==='striker'?1.8:2.3)+Math.random()*.65;
+   const chance=clamp((d<3?.58:d<6?.43:.28)+(round*.008),.22,.68);
+   if(Math.random()<chance){
+    player.hp-=b.damage;damageFlash=.22;
+    if(player.hp<=0){
+     player.hp=0;playing=false;document.exitPointerLock?.();
+     showOverlay('SYSTEM OFFLINE','이번 임무에서 '+elims+'개의 드론을 제거했습니다. 다시 도전해 보세요.','RETRY');
+    }
+   }
+  }
+  b.hit=Math.max(0,b.hit-dt);
+ }
+ document.getElementById('health').textContent=Math.ceil(player.hp);
+ document.getElementById('ammo').textContent=player.reload>0?'RECHARGING':player.ammo+' / '+weapons[weaponIndex].mag;
+ document.getElementById('score').textContent='ELIMS '+elims;
+ document.getElementById('hitmarker').style.opacity=hitFlash>0?'1':'0';
+ document.getElementById('roundMessage').style.opacity=roundToast>0?'1':'0';
+ document.getElementById('roundMessage').textContent='ROUND '+round;
+}
+function render(){ctx.fillStyle='#080f1b';ctx.fillRect(0,0,W,H);
+ let horizon=H*.48;let sky=ctx.createLinearGradient(0,0,0,horizon);sky.addColorStop(0,'#173146');sky.addColorStop(1,'#83aeb8');ctx.fillStyle=sky;ctx.fillRect(0,0,W,horizon);
+ let floor=ctx.createLinearGradient(0,horizon,0,H);floor.addColorStop(0,'#9eb8ba');floor.addColorStop(1,'#344f60');ctx.fillStyle=floor;ctx.fillRect(0,horizon,W,H-horizon);
+ // 밝고 정돈된 바닥 그리드
+ ctx.strokeStyle='rgba(220,255,255,.25)';ctx.lineWidth=1;
+ for(let i=1;i<20;i++){let y=horizon+(i/20)**2*(H-horizon);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke()}
+ const fov=Math.PI/3;depth=new Array(W);
+ for(let x=0;x<W;x+=2){
+  let cam=(2*x/W-1),ang=player.a+Math.atan(cam*Math.tan(fov/2)),dist=0,hit=false;
+  while(dist<18&&!hit){dist+=.025;if(wall(player.x+Math.cos(ang)*dist,player.y+Math.sin(ang)*dist))hit=true}
+  let corrected=dist*Math.cos(ang-player.a);depth[x]=depth[x+1]=corrected;
+  let hh=Math.min(H*1.6,H/(corrected*.82)),top=horizon-hh/2;
+  // 단순한 밝은 아이보리-청회색 벽면. 반복 줄무늬를 제거해 시야를 편안하게 함.
+  let shade=clamp(1-corrected/17,.48,1),side=Math.abs(Math.sin(ang*2))>.96;
+  let r=Math.floor((side?112:142)*shade),g=Math.floor((side?174:199)*shade),bl=Math.floor((side?190:211)*shade);
+  ctx.fillStyle=`rgb(${r},${g},${bl})`;ctx.fillRect(x,top,2,hh);
+  ctx.fillStyle=`rgba(235,255,255,${.16*shade})`;ctx.fillRect(x,top,2,Math.max(1,hh*.012));
+ }
+ // 서로 다른 실루엣과 발광색을 가진 AI 드론
+ let sorted=[...bots].sort((a,b)=>Math.hypot(b.x-player.x,b.y-player.y)-Math.hypot(a.x-player.x,a.y-player.y));
+ for(let b of sorted){
+  let dx=b.x-player.x,dy=b.y-player.y,d=Math.hypot(dx,dy),ang=Math.atan2(dy,dx)-player.a;
+  while(ang>Math.PI)ang-=Math.PI*2;while(ang<-Math.PI)ang+=Math.PI*2;
+  if(Math.abs(ang)>fov*.75)continue;
+  let sx=W/2+Math.tan(ang)/(Math.tan(fov/2))*(W/2),size=H/(d*.78)*b.scale,sy=horizon+size*.05,ix=Math.floor(clamp(sx,0,W-1));
+  if(d>depth[ix]||size<3)continue;
+  const glow=b.hit>0?'#ffffff':b.kind==='brute'?'#ffb15f':b.kind==='striker'?'#bd9aff':'#ff6d9f';
+  ctx.save();ctx.translate(sx,sy);ctx.shadowBlur=24;ctx.shadowColor=glow;
+  ctx.fillStyle='#243e59';ctx.strokeStyle=glow;ctx.lineWidth=Math.max(1,size*.014);
+  ctx.beginPath();ctx.moveTo(-size*.19,-size*.12);ctx.lineTo(-size*.34,-size*.02);ctx.lineTo(-size*.27,size*.20);ctx.lineTo(-size*.15,size*.17);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.beginPath();ctx.moveTo(size*.19,-size*.12);ctx.lineTo(size*.34,-size*.02);ctx.lineTo(size*.27,size*.20);ctx.lineTo(size*.15,size*.17);ctx.closePath();ctx.fill();ctx.stroke();
+  ctx.fillStyle=b.kind==='brute'?'#71543f':b.kind==='striker'?'#4a416f':'#334b65';
+  ctx.beginPath();ctx.roundRect(-size*.20,-size*.12,size*.40,size*.49,size*.08);ctx.fill();ctx.stroke();
+  ctx.fillStyle=b.hit>0?'#fff':glow;ctx.beginPath();ctx.arc(0,-size*.28,size*(b.kind==='brute'?.17:.135),0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#eaffff';ctx.fillRect(-size*.075,-size*.295,size*.15,size*.025);
+  ctx.shadowBlur=0;ctx.fillStyle='#152438';ctx.fillRect(-size*.22,-size*.43,size*.44,size*.045);
+  ctx.fillStyle='#73f4bd';ctx.fillRect(-size*.22,-size*.43,size*.44*clamp(b.hp/b.maxHp,0,1),size*.045);
+  ctx.restore();
+ }
+ // 장비별 실루엣·총열·코어·손잡이가 다른 무기 모델
+ const wp=weapons[weaponIndex],gunW=Math.min(270,W*.36),gunH=H*.30;
+ const bob=Math.sin(moveTime)*Math.min(5,H*.008),kick=recoil*H*.24;
+ ctx.save();ctx.translate(W*.65,H+bob+kick);ctx.shadowBlur=20;ctx.shadowColor=wp.color;
+ const edge=wp.color,metal='#172d43',metal2='#29465f';
+ ctx.lineJoin='round';ctx.lineCap='round';
+ ctx.fillStyle='#101d2d';ctx.strokeStyle=edge;ctx.lineWidth=2;
+ ctx.beginPath();ctx.moveTo(-gunW*.12,-gunH*.34);ctx.lineTo(gunW*.16,-gunH*.32);
+ ctx.lineTo(gunW*.22,-gunH*.02);ctx.lineTo(-gunW*.02,gunH*.04);ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.fillStyle=metal;ctx.beginPath();
+ if(wp.shape===0){
+  ctx.moveTo(-gunW*.32,0);ctx.lineTo(-gunW*.25,-gunH*.49);ctx.lineTo(-gunW*.13,-gunH*.61);
+  ctx.lineTo(gunW*.27,-gunH*.61);ctx.lineTo(gunW*.39,-gunH*.20);ctx.lineTo(gunW*.19,0);
+ }else if(wp.shape===1){
+  ctx.moveTo(-gunW*.38,0);ctx.lineTo(-gunW*.34,-gunH*.48);ctx.lineTo(-gunW*.19,-gunH*.76);
+  ctx.lineTo(gunW*.28,-gunH*.76);ctx.lineTo(gunW*.43,-gunH*.20);ctx.lineTo(gunW*.22,0);
+ }else if(wp.shape===2){
+  ctx.moveTo(-gunW*.43,0);ctx.lineTo(-gunW*.40,-gunH*.43);ctx.lineTo(-gunW*.31,-gunH*.88);
+  ctx.lineTo(gunW*.30,-gunH*.88);ctx.lineTo(gunW*.44,-gunH*.28);ctx.lineTo(gunW*.25,0);
+ }else{
+  ctx.moveTo(-gunW*.27,0);ctx.lineTo(-gunW*.23,-gunH*.48);ctx.lineTo(-gunW*.10,-gunH*1.02);
+  ctx.lineTo(gunW*.12,-gunH*1.02);ctx.lineTo(gunW*.31,-gunH*.25);ctx.lineTo(gunW*.18,0);
+ }
+ ctx.closePath();ctx.fill();ctx.stroke();
+ ctx.shadowBlur=0;ctx.fillStyle=metal2;ctx.beginPath();
+ ctx.moveTo(-gunW*.20,-gunH*.43);ctx.lineTo(gunW*.18,-gunH*.48);
+ ctx.lineTo(gunW*.23,-gunH*.25);ctx.lineTo(-gunW*.18,-gunH*.20);ctx.closePath();ctx.fill();
+ ctx.shadowBlur=15;ctx.shadowColor=edge;ctx.fillStyle=edge;
+ ctx.fillRect(-gunW*.075,-gunH*(wp.shape===2?.68:.53),gunW*.25,Math.max(5,gunH*.055));
+ ctx.globalAlpha=.35;ctx.fillRect(-gunW*.17,-gunH*.36,gunW*.34,gunH*.035);ctx.globalAlpha=1;
+ let barrelY=gunH*(wp.shape===2?.86:wp.shape===3?.98:wp.shape===1?.70:.59);
+ ctx.fillStyle='#0a1726';ctx.strokeStyle=edge;ctx.lineWidth=2;
+ ctx.fillRect(-gunW*.055,-barrelY,gunW*.30,gunH*.11);ctx.strokeRect(-gunW*.055,-barrelY,gunW*.30,gunH*.11);
+ ctx.fillStyle=edge;ctx.fillRect(gunW*.18,-barrelY+gunH*.018,gunW*.09,gunH*.035);
+ if(muzzle>0){ctx.fillStyle='#efffff';ctx.shadowBlur=44;ctx.beginPath();ctx.arc(gunW*.24,-barrelY+gunH*.05,13+Math.random()*7,0,Math.PI*2);ctx.fill()}
+ ctx.restore();
+ // vignette and damage
+ let vg=ctx.createRadialGradient(W/2,H/2,H*.1,W/2,H/2,H*.8);vg.addColorStop(0,'transparent');vg.addColorStop(1,'rgba(0,0,0,.25)');ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+ if(damageFlash){ctx.fillStyle=`rgba(255,45,90,${damageFlash*1.5})`;ctx.fillRect(0,0,W,H)}
+ drawMini();
+}
+function drawMini(){mctx.clearRect(0,0,140,140);mctx.fillStyle='#081321';mctx.fillRect(0,0,140,140);let s=8.2,ox=4,oy=4;for(let y=0;y<MH;y++)for(let x=0;x<MW;x++){mctx.fillStyle=map[y][x]==='1'?'#8fb7c2':'#163147';mctx.fillRect(ox+x*s,oy+y*s,s-1,s-1)}
+ for(let b of bots){mctx.fillStyle=b.kind==='brute'?'#ffb15f':b.kind==='striker'?'#bd9aff':'#ff638d';mctx.beginPath();mctx.arc(ox+b.x*s,oy+b.y*s,3,0,7);mctx.fill()}mctx.fillStyle='#73f3c1';mctx.beginPath();mctx.arc(ox+player.x*s,oy+player.y*s,3.5,0,7);mctx.fill();mctx.strokeStyle='#73f3c1';mctx.beginPath();mctx.moveTo(ox+player.x*s,oy+player.y*s);mctx.lineTo(ox+(player.x+Math.cos(player.a)*1.2)*s,oy+(player.y+Math.sin(player.a)*1.2)*s);mctx.stroke()}
+function toast(t){let el=document.getElementById('toast');el.textContent=t;el.style.opacity=1;setTimeout(()=>el.style.opacity=0,850)}
+function loop(t){let dt=Math.min((t-last)/1000,.04)||0;last=t;update(dt);render();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
